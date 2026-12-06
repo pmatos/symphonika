@@ -43,6 +43,32 @@ describe("mapProcessQueueControlEvent", () => {
     });
   });
 
+  it("carries the forced-shutdown marker into the process_exit event", () => {
+    const item: ProcessQueueControlItem = {
+      exitCode: null,
+      forcedByShutdown: true,
+      kind: "exit",
+      signal: "SIGKILL"
+    };
+
+    expect(mapProcessQueueControlEvent(item, false)).toEqual({
+      normalized: {
+        cancelled: false,
+        exitCode: null,
+        forcedByShutdown: true,
+        signal: "SIGKILL",
+        type: "process_exit"
+      },
+      raw: {
+        cancelled: false,
+        exitCode: null,
+        forcedByShutdown: true,
+        kind: "process_exit",
+        signal: "SIGKILL"
+      }
+    });
+  });
+
   it("maps an exit to a process_exit event carrying exit code, signal and cancelled=false", () => {
     const item: ProcessQueueControlItem = {
       exitCode: 0,

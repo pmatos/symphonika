@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  providerProcessExitResult,
   shutdownProviderProcess,
   spawnProviderProcess
 } from "../src/providers/provider-process.js";
@@ -22,6 +23,27 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
 });
+
+function fakeProviderChild(pid: number): ChildProcessWithoutNullStreams {
+  return Object.assign(new EventEmitter(), {
+    connected: true,
+    kill: vi.fn(),
+    pid,
+    send: vi.fn(),
+    stderr: {
+      destroy: vi.fn()
+    },
+    stdin: {
+      destroy: vi.fn(),
+      destroyed: false,
+      end: vi.fn(),
+      writable: true
+    },
+    stdout: {
+      destroy: vi.fn()
+    }
+  }) as unknown as ChildProcessWithoutNullStreams;
+}
 
 describe("provider process spawning", () => {
   it("does not detach the direct provider process on Windows", () => {
@@ -197,6 +219,104 @@ describe("provider process spawning", () => {
       [-12_347, "SIGTERM"],
       [-12_347, "SIGKILL"]
     ]);
+    kill.mockRestore();
+  });
+
+  it("waits for a slow provider exit after a completed turn and keeps its exit", async () => {
+    vi.useFakeTimers();
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+    const child = fakeProviderChild(12_348);
+    vi.mocked(spawn).mockReturnValue(child);
+    const spawned = spawnProviderProcess(
+      { args: ["app-server"], executable: "codex" },
+      "/workspace"
+    );
+    child.emit("message", "group-ready");
+    let resolved = false;
+    const shutdown = shutdownProviderProcess(spawned).then(() => {
+      resolved = true;
+    });
+    child.emit("message", "shutdown-ready");
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(resolved).toBe(false);
+    expect(kill.mock.calls).toEqual([[-12_348, "SIGTERM"]]);
+    child.emit("message", {
+      exitCode: 0,
+      signal: null,
+      type: "provider-exited"
+    });
+    await shutdown;
+
+    expect(kill.mock.calls).toEqual([
+      [-12_348, "SIGTERM"],
+      [-12_348, "SIGKILL"]
+    ]);
+    expect(providerProcessExitResult(spawned, null, "SIGKILL")).toEqual({
+      exitCode: 0,
+      signal: null
+    });
+    kill.mockRestore();
+  });
+
+  it("marks a completion shutdown that had to escalate to SIGKILL", async () => {
+    vi.useFakeTimers();
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+    const child = fakeProviderChild(12_349);
+    vi.mocked(spawn).mockReturnValue(child);
+    const spawned = spawnProviderProcess(
+      { args: ["app-server"], executable: "codex" },
+      "/workspace"
+    );
+    child.emit("message", "group-ready");
+    let resolved = false;
+    const shutdown = shutdownProviderProcess(spawned).then(() => {
+      resolved = true;
+    });
+    child.emit("message", "shutdown-ready");
+
+    await vi.advanceTimersByTimeAsync(5_249);
+    expect(resolved).toBe(false);
+    expect(kill.mock.calls).toEqual([[-12_349, "SIGTERM"]]);
+    await vi.advanceTimersByTimeAsync(1);
+    await shutdown;
+
+    expect(kill.mock.calls).toEqual([
+      [-12_349, "SIGTERM"],
+      [-12_349, "SIGKILL"]
+    ]);
+    expect(providerProcessExitResult(spawned, null, "SIGKILL")).toEqual({
+      exitCode: null,
+      forcedByShutdown: true,
+      signal: "SIGKILL"
+    });
+    kill.mockRestore();
+  });
+
+  it("does not mark a cancellation that escalates to SIGKILL", async () => {
+    vi.useFakeTimers();
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+    const child = fakeProviderChild(12_350);
+    vi.mocked(spawn).mockReturnValue(child);
+    const spawned = spawnProviderProcess(
+      { args: ["app-server"], executable: "codex" },
+      "/workspace"
+    );
+    child.emit("message", "group-ready");
+    const shutdown = shutdownProviderProcess(
+      spawned,
+      undefined,
+      "cancellation"
+    );
+    child.emit("message", "shutdown-ready");
+
+    await vi.advanceTimersByTimeAsync(1_250);
+    await shutdown;
+
+    expect(providerProcessExitResult(spawned, null, "SIGKILL")).toEqual({
+      exitCode: null,
+      signal: "SIGKILL"
+    });
     kill.mockRestore();
   });
 });

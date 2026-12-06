@@ -68,6 +68,61 @@ describe("Provider Completion", () => {
       }
     },
     {
+      name: "shutdown escalation after a completed turn",
+      events: [
+        { type: "turn_completed" },
+        {
+          type: "process_exit",
+          exitCode: null,
+          forcedByShutdown: true,
+          signal: "SIGKILL"
+        }
+      ],
+      expected: { kind: "clean_exit" }
+    },
+    {
+      name: "shutdown escalation without a completed turn",
+      events: [
+        {
+          type: "process_exit",
+          exitCode: null,
+          forcedByShutdown: true,
+          signal: "SIGKILL"
+        }
+      ],
+      expected: {
+        classification: "transient",
+        kind: "failed",
+        reason: "process_exit_signal_SIGKILL"
+      }
+    },
+    {
+      name: "external SIGKILL after a completed turn",
+      events: [
+        { type: "turn_completed" },
+        { type: "process_exit", exitCode: null, signal: "SIGKILL" }
+      ],
+      expected: {
+        classification: "transient",
+        kind: "failed",
+        reason: "process_exit_signal_SIGKILL"
+      }
+    },
+    {
+      name: "cancelled shutdown escalation after a completed turn",
+      events: [
+        { type: "turn_completed" },
+        {
+          type: "process_exit",
+          cancelled: true,
+          exitCode: null,
+          forcedByShutdown: true,
+          signal: "SIGKILL"
+        }
+      ],
+      expected: { kind: "cancelled", reason: "provider_cancelled" }
+    },
+    {
       name: "strict numeric exit code and string signal",
       events: [{ type: "process_exit", exitCode: "0", signal: 9 }],
       expected: {

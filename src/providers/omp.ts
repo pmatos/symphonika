@@ -490,6 +490,7 @@ export function createProcessQueue(
   let closeResult:
     | {
         exitCode: number | null;
+        forcedByShutdown?: true;
         receivedAt: string;
         signal: NodeJS.Signals | null;
       }
@@ -803,15 +804,8 @@ export function createProcessQueue(
     // consumed before runAttempt can see process_exit.
     if (closeResult !== undefined) {
       exitEnqueued = true;
-      push(
-        {
-          exitCode: closeResult.exitCode,
-          kind: "exit",
-          signal: closeResult.signal
-        },
-        0,
-        closeResult.receivedAt
-      );
+      const { receivedAt, ...exit } = closeResult;
+      push({ ...exit, kind: "exit" }, 0, receivedAt);
     }
   };
 
@@ -876,15 +870,8 @@ export function createProcessQueue(
       child.stdout.resume();
       if (closeResult !== undefined && !exitEnqueued) {
         exitEnqueued = true;
-        push(
-          {
-            exitCode: closeResult.exitCode,
-            kind: "exit",
-            signal: closeResult.signal
-          },
-          0,
-          closeResult.receivedAt
-        );
+        const { receivedAt, ...exit } = closeResult;
+        push({ ...exit, kind: "exit" }, 0, receivedAt);
       }
     },
     get size() {

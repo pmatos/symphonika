@@ -78,6 +78,15 @@ export async function classifyProviderCompletion(input: {
     return { kind: "clean_exit" };
   }
 
+  // Symphonika's own escalation after a completed turn is not a provider
+  // failure. A SIGKILL from anywhere else (OOM, operator) still fails.
+  if (
+    exit.forcedByShutdown === true &&
+    input.events.some((event) => event.type === "turn_completed")
+  ) {
+    return { kind: "clean_exit" };
+  }
+
   return {
     classification: "transient",
     kind: "failed",

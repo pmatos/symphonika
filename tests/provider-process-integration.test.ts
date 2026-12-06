@@ -376,10 +376,11 @@ describe("provider process lifecycle", () => {
       try {
         const outcome = await Promise.race([
           shutdown.then(() => "resolved" as const),
+          // Preparation (250ms) + EOF (250ms) + completion grace (5s).
           new Promise<"timed-out">((resolve) => {
             timeout = setTimeout(() => {
               resolve("timed-out");
-            }, 2_500);
+            }, 7_000);
           })
         ]);
         expect(outcome).toBe("resolved");

@@ -27,7 +27,6 @@ type ProviderShutdownState = {
   promise: Promise<void>;
 };
 type ProviderProcessGroupState = {
-  forcedByCompletionShutdown: boolean;
   preserveProviderExit: boolean;
   providerExit?: ProviderProcessExit;
   reserved: boolean;
@@ -36,6 +35,7 @@ const providerProcessGroups = new WeakMap<
   ChildProcessWithoutNullStreams,
   ProviderProcessGroupState
 >();
+const forcedCompletionShutdowns = new WeakSet<ChildProcessWithoutNullStreams>();
 const shuttingDown = new WeakMap<
   ChildProcessWithoutNullStreams,
   ProviderShutdownState
@@ -340,10 +340,7 @@ async function beginProviderShutdown(
   if (state.cancellationRequested) {
     await remainingShutdownDelay(forceGraceStartedAt, FORCE_KILL_GRACE_MS);
   } else {
-    const group = providerProcessGroups.get(child);
-    if (group !== undefined) {
-      group.forcedByCompletionShutdown = true;
-    }
+    forcedCompletionShutdowns.add(child);
   }
   forceKillProviderProcess(child);
 }
@@ -499,7 +496,6 @@ function trackProviderProcessGroup(
   child: ChildProcessWithoutNullStreams
 ): void {
   const state: ProviderProcessGroupState = {
-    forcedByCompletionShutdown: false,
     preserveProviderExit: false,
     reserved: false
   };
@@ -530,7 +526,7 @@ export function providerProcessExitResult(
   ) {
     return state.providerExit;
   }
-  if (state?.forcedByCompletionShutdown === true) {
+  if (forcedCompletionShutdowns.has(child)) {
     return { exitCode, forcedByShutdown: true, signal };
   }
   return { exitCode, signal };

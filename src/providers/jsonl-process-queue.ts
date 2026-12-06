@@ -95,12 +95,9 @@ export function createJsonlProcessQueue(
     });
   });
   child.once("close", (exitCode, signal) => {
-    const result = providerProcessExitResult(child, exitCode, signal);
     push({
-      exitCode: result.exitCode,
-      ...(result.forcedByShutdown === true ? { forcedByShutdown: true } : {}),
-      kind: "exit",
-      signal: result.signal
+      ...providerProcessExitResult(child, exitCode, signal),
+      kind: "exit"
     });
   });
 

@@ -490,6 +490,7 @@ export function createProcessQueue(
   let closeResult:
     | {
         exitCode: number | null;
+        forcedByShutdown?: true;
         receivedAt: string;
         signal: NodeJS.Signals | null;
       }
@@ -806,6 +807,9 @@ export function createProcessQueue(
       push(
         {
           exitCode: closeResult.exitCode,
+          ...(closeResult.forcedByShutdown === true
+            ? { forcedByShutdown: true as const }
+            : {}),
           kind: "exit",
           signal: closeResult.signal
         },
@@ -879,6 +883,9 @@ export function createProcessQueue(
         push(
           {
             exitCode: closeResult.exitCode,
+            ...(closeResult.forcedByShutdown === true
+              ? { forcedByShutdown: true as const }
+              : {}),
             kind: "exit",
             signal: closeResult.signal
           },

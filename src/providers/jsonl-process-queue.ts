@@ -18,6 +18,7 @@ export type ProcessQueueControlItem =
   | {
       kind: "exit";
       exitCode: number | null;
+      forcedByShutdown?: true;
       signal: NodeJS.Signals | null;
     }
   | {
@@ -97,6 +98,7 @@ export function createJsonlProcessQueue(
     const result = providerProcessExitResult(child, exitCode, signal);
     push({
       exitCode: result.exitCode,
+      ...(result.forcedByShutdown === true ? { forcedByShutdown: true } : {}),
       kind: "exit",
       signal: result.signal
     });
@@ -154,21 +156,26 @@ export function mapProcessQueueControlEvent(
           message: item.error.message
         }
       };
-    case "exit":
+    case "exit": {
+      const forced =
+        item.forcedByShutdown === true ? { forcedByShutdown: true } : {};
       return {
         normalized: {
           cancelled,
           exitCode: item.exitCode,
+          ...forced,
           signal: item.signal,
           type: "process_exit"
         },
         raw: {
           cancelled,
           exitCode: item.exitCode,
+          ...forced,
           kind: "process_exit",
           signal: item.signal
         }
       };
+    }
     case "malformed":
       return {
         normalized: {

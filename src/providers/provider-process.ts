@@ -4,6 +4,10 @@ import type { ProcessCommand } from "../lifecycle/process-scope.js";
 
 const GRACEFUL_EOF_MS = 250;
 const FORCE_KILL_GRACE_MS = 1_000;
+// Codex app-server 0.173+ takes about 2s to exit after a completed turn and
+// ignores SIGTERM meanwhile. A completed run has no reason to hurry, so it
+// gets a longer wait than cancellation, which keeps the short grace.
+const COMPLETION_EXIT_GRACE_MS = 5_000;
 const SHUTDOWN_PREPARATION_TIMEOUT_MS = 250;
 const PROVIDER_OOM_SCORE_ADJUST = "500";
 const PROVIDER_OOM_SCORE_SHIM =
@@ -11,6 +15,9 @@ const PROVIDER_OOM_SCORE_SHIM =
 type ProviderShutdownIntent = "cancellation" | "completion";
 type ProviderProcessExit = {
   exitCode: number | null;
+  // Set only when a completion shutdown, not a cancellation, had to escalate
+  // to SIGKILL. The signal still reports what actually ended the process.
+  forcedByShutdown?: true;
   signal: NodeJS.Signals | null;
 };
 type ProviderShutdownState = {
@@ -20,6 +27,7 @@ type ProviderShutdownState = {
   promise: Promise<void>;
 };
 type ProviderProcessGroupState = {
+  forcedByCompletionShutdown: boolean;
   preserveProviderExit: boolean;
   providerExit?: ProviderProcessExit;
   reserved: boolean;
@@ -322,7 +330,7 @@ async function beginProviderShutdown(
   if (!state.cancellationRequested) {
     const exitedAfterTerm = await waitForProviderExit(
       child,
-      FORCE_KILL_GRACE_MS
+      COMPLETION_EXIT_GRACE_MS
     );
     if (exitedAfterTerm && !state.cancellationRequested) {
       forceKillProviderProcess(child, true);
@@ -331,6 +339,11 @@ async function beginProviderShutdown(
   }
   if (state.cancellationRequested) {
     await remainingShutdownDelay(forceGraceStartedAt, FORCE_KILL_GRACE_MS);
+  } else {
+    const group = providerProcessGroups.get(child);
+    if (group !== undefined) {
+      group.forcedByCompletionShutdown = true;
+    }
   }
   forceKillProviderProcess(child);
 }
@@ -486,6 +499,7 @@ function trackProviderProcessGroup(
   child: ChildProcessWithoutNullStreams
 ): void {
   const state: ProviderProcessGroupState = {
+    forcedByCompletionShutdown: false,
     preserveProviderExit: false,
     reserved: false
   };
@@ -515,6 +529,9 @@ export function providerProcessExitResult(
     state.providerExit !== undefined
   ) {
     return state.providerExit;
+  }
+  if (state?.forcedByCompletionShutdown === true) {
+    return { exitCode, forcedByShutdown: true, signal };
   }
   return { exitCode, signal };
 }

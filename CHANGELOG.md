@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/pmatos/symphonika/compare/v0.12.0...v0.12.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* stop killing codex after a completed turn ([#952](https://github.com/pmatos/symphonika/issues/952)) ([3ce5494](https://github.com/pmatos/symphonika/commit/3ce54945a04880d2a655498b14b6b00f4c6d0a81))
+
 # [0.12.0](https://github.com/pmatos/symphonika/compare/v0.11.0...v0.12.0) (2026-10-25)
 
 
